@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0f172a">
+<title>PraxisTime Terminal – KFO Ratzeburg</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{height:100%;background:#0f172a;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;color:#fff;overscroll-behavior:none;overflow:hidden}
+:root{--sab:env(safe-area-inset-bottom,0px)}
+
+/* LAYOUT */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;padding-bottom:calc(20px + var(--sab));transition:opacity .3s}
+.screen.hidden{opacity:0;pointer-events:none}
+
+/* HEADER */
+.logo-area{text-align:center;margin-bottom:28px}
+.logo-ico{font-size:48px;display:block;margin-bottom:8px}
+.logo-title{font-size:20px;font-weight:700;color:#fff}
+.logo-sub{font-size:13px;color:#475569;margin-top:4px}
+
+/* CLOCK */
+.clock-bar{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:12px 20px;background:rgba(15,23,42,.8);backdrop-filter:blur(8px);z-index:10}
+.clock-time{font-size:15px;font-weight:600;font-family:monospace;font-variant-numeric:tabular-nums;color:#94a3b8}
+.clock-date{font-size:13px;color:#475569}
+
+/* PIN DISPLAY */
+.pin-wrap{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:20px 32px;margin-bottom:24px;min-width:260px;text-align:center}
+.pin-label{font-size:12px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:.8px;margin-bottom:12px}
+.pin-dots{display:flex;justify-content:center;gap:12px;min-height:20px}
+.dot{width:14px;height:14px;border-radius:50%;background:rgba(255,255,255,.2);transition:all .15s}
+.dot.filled{background:#fff;transform:scale(1.1)}
+.dot.error{background:#dc2626}
+.dot.ok{background:#16a34a}
+
+/* NUMPAD */
+.numpad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%;max-width:320px}
+.nk{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);border-radius:14px;color:#fff;font-size:26px;font-weight:600;padding:0;height:72px;cursor:pointer;transition:all .12s;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;position:relative;overflow:hidden}
+.nk:active,.nk.pressed{background:rgba(255,255,255,.22);transform:scale(.95)}
+.nk.empty{visibility:hidden;pointer-events:none}
+.nk-sub{font-size:9px;letter-spacing:1px;color:#64748b;margin-top:2px}
+.nk.del{font-size:20px;color:#94a3b8}
+.nk.ok-btn{background:#2563eb;border-color:#2563eb;font-size:18px}
+.nk.ok-btn:active{background:#1d4ed8}
+
+/* USER CARD */
+.user-card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:24px;width:100%;max-width:360px;margin-bottom:20px}
+.av{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;margin:0 auto 12px}
+.user-name{font-size:22px;font-weight:700;text-align:center;margin-bottom:4px}
+.user-status{font-size:13px;text-align:center;margin-bottom:16px}
+.status-on{color:#86efac}.status-pause{color:#fbbf24}.status-off{color:#64748b}
+.timer{font-size:48px;font-weight:700;font-family:monospace;font-variant-numeric:tabular-nums;letter-spacing:2px;text-align:center;margin-bottom:6px;color:#fff}
+.timer-sub{font-size:12px;color:#475569;text-align:center;margin-bottom:20px}
+
+/* ACTION BUTTONS */
+.actions{display:grid;gap:10px;width:100%;max-width:360px}
+.ab{padding:18px;border-radius:14px;border:none;cursor:pointer;font-size:16px;font-weight:700;transition:all .15s;width:100%}
+.ab:active{transform:scale(.97)}
+.ab-start{background:#16a34a;color:#fff}
+.ab-pause{background:#d97706;color:#fff}
+.ab-resume{background:#2563eb;color:#fff}
+.ab-stop{background:#dc2626;color:#fff}
+.ab-back{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);color:#94a3b8;font-size:14px;padding:14px;border-radius:12px}
+.ab-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* SUMMARY */
+.summary-card{background:rgba(22,163,74,.12);border:1px solid rgba(22,163,74,.25);border-radius:16px;padding:18px;width:100%;max-width:360px;margin-bottom:20px}
+.sum-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:15px}
+.sum-row:last-child{border-bottom:none;font-weight:700;font-size:17px;padding-top:12px;margin-top:4px}
+.sum-label{color:#94a3b8}
+.sum-val{color:#fff;font-weight:600}
+.pm-pos{color:#86efac}
+.pm-neg{color:#f87171}
+
+/* ERROR shake */
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+.shake{animation:shake .4s ease}
+
+/* Ripple */
+@keyframes ripple{to{transform:scale(4);opacity:0}}
+.ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.3);animation:ripple .4s linear;pointer-events:none}
+
+/* SUCCESS flash */
+@keyframes flash{0%{background:#0f172a}50%{background:#052e16}100%{background:#0f172a}}
+.flash{animation:flash .6s ease}
+
+@media(min-height:800px){
+  .nk{height:84px;font-size:30px}
+  .numpad{max-width:360px;gap:12px}
+}
+@media(max-height:600px){
+  .nk{height:58px;font-size:22px}
+  .logo-area{margin-bottom:16px}
+  .pin-wrap{padding:14px 24px;margin-bottom:16px}
+  .logo-ico{font-size:36px}
+}
+</style>
+</head>
+<body>
+
+<!-- CLOCK BAR -->
+<div class="clock-bar">
+  <span class="clock-date" id="clockDate"></span>
+  <span class="clock-time" id="clockTime"></span>
+</div>
+
+<!-- ═══ PIN SCREEN ═══ -->
+<div class="screen" id="screenPin" style="padding-top:60px">
+  <div class="logo-area">
+    <span class="logo-ico">🏥</span>
+    <div class="logo-title">KFO Ratzeburg</div>
+    <div class="logo-sub">PIN eingeben zum Stempeln</div>
+  </div>
+
+  <div class="pin-wrap" id="pinWrap">
+    <div class="pin-label">Ihre PIN</div>
+    <div class="pin-dots" id="pinDots"></div>
+  </div>
+
+  <div class="numpad" id="numpad">
+    <button class="nk" data-n="1" onclick="numPress('1')">1<span class="nk-sub"></span></button>
+    <button class="nk" data-n="2" onclick="numPress('2')">2<span class="nk-sub">ABC</span></button>
+    <button class="nk" data-n="3" onclick="numPress('3')">3<span class="nk-sub">DEF</span></button>
+    <button class="nk" data-n="4" onclick="numPress('4')">4<span class="nk-sub">GHI</span></button>
+    <button class="nk" data-n="5" onclick="numPress('5')">5<span class="nk-sub">JKL</span></button>
+    <button class="nk" data-n="6" onclick="numPress('6')">6<span class="nk-sub">MNO</span></button>
+    <button class="nk" data-n="7" onclick="numPress('7')">7<span class="nk-sub">PQRS</span></button>
+    <button class="nk" data-n="8" onclick="numPress('8')">8<span class="nk-sub">TUV</span></button>
+    <button class="nk" data-n="9" onclick="numPress('9')">9<span class="nk-sub">WXYZ</span></button>
+    <button class="nk empty"></button>
+    <button class="nk" data-n="0" onclick="numPress('0')">0</button>
+    <button class="nk del" onclick="numDel()">⌫</button>
+  </div>
+</div>
+
+<!-- ═══ USER SCREEN ═══ -->
+<div class="screen hidden" id="screenUser" style="padding-top:60px">
+  <div class="user-card" id="userCard"><!-- dynamic --></div>
+  <div class="actions" id="userActions"><!-- dynamic --></div>
+  <button class="ab ab-back" onclick="backToPin()" style="max-width:360px;margin-top:6px">← Anderer Mitarbeiter</button>
+</div>
+
+<!-- ═══ SUMMARY SCREEN ═══ -->
+<div class="screen hidden" id="screenSummary" style="padding-top:60px">
+  <div style="font-size:64px;text-align:center;margin-bottom:10px">✅</div>
+  <div style="font-size:22px;font-weight:700;text-align:center;margin-bottom:4px" id="sumName"></div>
+  <div style="font-size:13px;color:#64748b;text-align:center;margin-bottom:20px">Arbeitszeit erfasst</div>
+  <div class="summary-card" id="sumCard"><!-- dynamic --></div>
+  <button class="ab ab-start" style="max-width:360px" onclick="backToPin()">Nächster Mitarbeiter</button>
+  <div style="font-size:12px;color:#334155;margin-top:12px;text-align:center" id="autoReset">Automatischer Reset in 8s</div>
+</div>
+
+<script>
+// ═══════════ SUPABASE ═══════════
+const SB_URL='https://opdeeswuoaslaqfsvpll.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9wZGVlc3d1b2FzbGFxZnN2cGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc5Mjk5MDMsImV4cCI6MjA5MzUwNTkwM30.WnvYfo0o_iqMWkPbrUVSl40xIMKRbFF4HV3G2KUIZ14';
+
+async function sbReq(table,method,body,qs){
+  const url=`${SB_URL}/rest/v1/${table}${qs?'?'+qs:''}`;
+  const h={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Accept':'application/json'};
+  if(method==='POST')h['Prefer']='return=representation';
+  if(method==='PATCH')h['Prefer']='return=representation';
+  const r=await fetch(url,{method,headers:h,body:body?JSON.stringify(body):undefined});
+  const txt=await r.text();
+  if(!r.ok){let m=txt;try{m=JSON.parse(txt).message||txt;}catch(e){}throw new Error(m);}
+  return txt?JSON.parse(txt):null;
+}
+const GET  =(t,q)=>sbReq(t,'GET',null,q).then(d=>Array.isArray(d)?d:[]);
+const GET1 =(t,q)=>sbReq(t,'GET',null,(q||'')+'&limit=1').then(d=>Array.isArray(d)?d[0]||null:d);
+const POST =(t,b)=>sbReq(t,'POST',b);
+const PATCH=(t,b,q)=>sbReq(t,'PATCH',b,q);
+
+// ═══════════ STATE ═══════════
+let pin='', curUser=null, timerInt=null, autoInt=null, autoSec=8;
+
+// ═══════════ UTILS ═══════════
+function td(){return new Date().toISOString().slice(0,10);}
+function nowHM(){const n=new Date();return n.getHours().toString().padStart(2,'0')+':'+n.getMinutes().toString().padStart(2,'0');}
+function fs(s){return[Math.floor(s/3600),Math.floor((s%3600)/60),s%60].map(v=>v.toString().padStart(2,'0')).join(':');}
+function el(id){return document.getElementById(id);}
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.add('hidden'));el(id)?.classList.remove('hidden');}
+
+async function getSollH(uid,datum){
+  try{
+    const wt=new Date(datum+'T12:00:00').getDay();
+    const rows=await GET('pt_soll_zeiten',`user_id=eq.${uid}&wochentag=eq.${wt}&select=soll_h`);
+    if(rows.length&&parseFloat(rows[0].soll_h)>0)return parseFloat(rows[0].soll_h);
+    const u=await GET1('pt_users',`id=eq.${uid}&select=soll_stunden`);
+    return parseFloat(((u?.soll_stunden||40)/5).toFixed(2));
+  }catch(e){return 8;}
+}
+
+// ═══════════ CLOCK ═══════════
+function tickClock(){
+  const now=new Date();
+  const cd=el('clockDate');const ct=el('clockTime');
+  if(cd)cd.textContent=now.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  if(ct)ct.textContent=now.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+tickClock();setInterval(tickClock,1000);
+
+// ═══════════ PIN INPUT ═══════════
+function updateDots(){
+  const d=el('pinDots');if(!d)return;
+  d.innerHTML='';
+  const max=Math.max(pin.length,4);
+  for(let i=0;i<max;i++){
+    const s=document.createElement('span');
+    s.className='dot'+(i<pin.length?' filled':'');
+    d.appendChild(s);
+  }
+}
+updateDots();
+
+function numPress(v){
+  if(pin.length>=6)return;
+  // Ripple effect
+  const btn=document.querySelector(`[data-n="${v}"]`);
+  if(btn){
+    const r=document.createElement('span');
+    r.className='ripple';
+    r.style.cssText=`width:60px;height:60px;left:calc(50% - 30px);top:calc(50% - 30px)`;
+    btn.appendChild(r);
+    setTimeout(()=>r.remove(),400);
+  }
+  pin+=v;
+  updateDots();
+  if(pin.length>=4)setTimeout(checkPin,200);
+}
+
+function numDel(){
+  pin=pin.slice(0,-1);
+  updateDots();
+  // Clear error state
+  document.querySelectorAll('.dot').forEach(d=>{d.classList.remove('error');});
+}
+
+async function checkPin(){
+  if(pin.length<4)return;
+  try{
+    const u=await GET1('pt_users',`pin=eq.${pin}&select=*`);
+    if(!u){
+      // Error feedback
+      document.querySelectorAll('.dot').forEach(d=>d.classList.add('error'));
+      el('pinWrap')?.classList.add('shake');
+      setTimeout(()=>{
+        pin='';updateDots();
+        document.querySelectorAll('.dot').forEach(d=>d.classList.remove('error'));
+        el('pinWrap')?.classList.remove('shake');
+      },700);
+      return;
+    }
+    curUser=u;
+    showUserScreen();
+  }catch(e){
+    pin='';updateDots();
+  }
+}
+
+function backToPin(){
+  clearInterval(timerInt);clearInterval(autoInt);
+  pin='';curUser=null;
+  updateDots();
+  show('screenPin');
+}
+
+// ═══════════ USER SCREEN ═══════════
+async function showUserScreen(){
+  show('screenUser');
+  const uc=el('userCard');const ua=el('userActions');
+  if(uc)uc.innerHTML='<div style="text-align:center;padding:20px;color:#64748b">Lade...</div>';
+  clearInterval(timerInt);
+
+  const u=curUser;
+  const ini=u.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  let sess=null;
+  try{sess=await GET1('pt_terminal_sessions',`user_id=eq.${u.id}&status=neq.beendet&order=created_at.desc&select=*`);}catch(e){}
+
+  if(!sess||sess.status==='beendet'){
+    // Nicht eingestempelt
+    uc.innerHTML=`
+      <div class="av" style="background:#1d4ed8;color:#bfdbfe">${ini}</div>
+      <div class="user-name">${u.name}</div>
+      <div class="user-status status-off">○ Nicht eingestempelt</div>
+      <div style="text-align:center;font-size:13px;color:#475569">${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</div>`;
+    ua.innerHTML=`<button class="ab ab-start" onclick="doStart()">▶&nbsp; Arbeit beginnen</button>`;
+
+  } else if(sess.status==='aktiv'){
+    uc.innerHTML=`
+      <div class="av" style="background:#166534;color:#86efac">${ini}</div>
+      <div class="user-name">${u.name}</div>
+      <div class="user-status status-on">● Arbeitszeit läuft</div>
+      <div class="timer" id="termTimer">00:00:00</div>
+      <div class="timer-sub">Seit ${new Date(sess.start_ts).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr · Pause: ${sess.pause_min_total||0} Min.</div>`;
+    ua.innerHTML=`<div class="ab-grid">
+      <button class="ab ab-pause" onclick="doPause('${sess.id}')">⏸&nbsp; Pause</button>
+      <button class="ab ab-stop" onclick="doStop('${sess.id}')">⏹&nbsp; Beenden</button>
+    </div>`;
+    clearInterval(timerInt);
+    timerInt=setInterval(()=>{
+      const e=el('termTimer');if(!e)return;
+      const diff=Math.floor((Date.now()-new Date(sess.start_ts))/1000)-(sess.pause_min_total||0)*60;
+      e.textContent=fs(Math.max(0,diff));
+    },1000);
+
+  } else if(sess.status==='pause'){
+    const pauseSince=sess.pause_start?new Date(sess.pause_start).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'–';
+    uc.innerHTML=`
+      <div class="av" style="background:#78350f;color:#fbbf24">${ini}</div>
+      <div class="user-name">${u.name}</div>
+      <div class="user-status status-pause">⏸ Pause seit ${pauseSince} Uhr</div>
+      <div class="timer" id="termTimer">--:--:--</div>
+      <div class="timer-sub">Gesamte Pause bisher: ${sess.pause_min_total||0} Min.</div>`;
+    ua.innerHTML=`<div class="ab-grid">
+      <button class="ab ab-resume" onclick="doResume('${sess.id}')">▶&nbsp; Weiter</button>
+      <button class="ab ab-stop" onclick="doStop('${sess.id}')">⏹&nbsp; Beenden</button>
+    </div>`;
+    clearInterval(timerInt);
+    timerInt=setInterval(()=>{
+      const e=el('termTimer');if(!e)return;
+      const pSec=sess.pause_start?Math.floor((Date.now()-new Date(sess.pause_start))/1000):0;
+      e.textContent=fs(pSec);
+    },1000);
+  }
+}
+
+// ═══════════ ACTIONS ═══════════
+async function doStart(){
+  if(!curUser)return;
+  const btn=document.querySelector('.ab-start');
+  if(btn){btn.textContent='Speichern...';btn.disabled=true;}
+  try{
+    await POST('pt_terminal_sessions',{
+      user_id:curUser.id,datum:td(),
+      start_ts:new Date().toISOString(),
+      pause_min_total:0,status:'aktiv'
+    });
+    showUserScreen();
+  }catch(e){alert('Fehler: '+e.message);if(btn){btn.textContent='▶ Arbeit beginnen';btn.disabled=false;}}
+}
+
+async function doPause(sessId){
+  const btn=document.querySelector('.ab-pause');
+  if(btn){btn.textContent='...';btn.disabled=true;}
+  try{
+    await PATCH('pt_terminal_sessions',{status:'pause',pause_start:new Date().toISOString()},`id=eq.${sessId}`);
+    clearInterval(timerInt);showUserScreen();
+  }catch(e){alert('Fehler: '+e.message);}
+}
+
+async function doResume(sessId){
+  const btn=document.querySelector('.ab-resume');
+  if(btn){btn.textContent='...';btn.disabled=true;}
+  try{
+    const sess=await GET1('pt_terminal_sessions',`id=eq.${sessId}&select=*`);
+    if(!sess)return;
+    const addMin=sess.pause_start?Math.floor((Date.now()-new Date(sess.pause_start))/60000):0;
+    await PATCH('pt_terminal_sessions',{
+      status:'aktiv',pause_start:null,
+      pause_min_total:(sess.pause_min_total||0)+addMin
+    },`id=eq.${sessId}`);
+    clearInterval(timerInt);showUserScreen();
+  }catch(e){alert('Fehler: '+e.message);}
+}
+
+async function doStop(sessId){
+  const btn=document.querySelector('.ab-stop');
+  if(btn){btn.textContent='Speichern...';btn.disabled=true;}
+  try{
+    const sess=await GET1('pt_terminal_sessions',`id=eq.${sessId}&select=*`);
+    if(!sess)return;
+    const now=new Date();
+    let pauseMin=sess.pause_min_total||0;
+    if(sess.status==='pause'&&sess.pause_start)
+      pauseMin+=Math.floor((now-new Date(sess.pause_start))/60000);
+
+    const diffSec=Math.floor((now-new Date(sess.start_ts))/1000)-pauseMin*60;
+    const stunden=parseFloat((Math.max(0,diffSec)/3600).toFixed(2));
+    const vonStr=new Date(sess.start_ts).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+    const bisStr=now.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+    const sollH=await getSollH(curUser.id,sess.datum);
+    const pmH=parseFloat((stunden-sollH).toFixed(2));
+
+    // Zeiteintrag nur wenn noch nicht vorhanden
+    const ex=await GET1('pt_zeiten',`user_id=eq.${curUser.id}&datum=eq.${sess.datum}&select=id`);
+    if(!ex){
+      await POST('pt_zeiten',{
+        user_id:curUser.id,datum:sess.datum,
+        von:vonStr,bis:bisStr,
+        stunden,pause_min:pauseMin,
+        notiz:'via Terminal',typ:'arbeit',quelle:'terminal'
+      });
+    }
+    await PATCH('pt_terminal_sessions',{status:'beendet'},`id=eq.${sessId}`);
+    clearInterval(timerInt);
+
+    // Summary anzeigen
+    showSummary(vonStr,bisStr,pauseMin,stunden,sollH,pmH,diffSec);
+  }catch(e){alert('Fehler: '+e.message);if(btn){btn.textContent='⏹ Beenden';btn.disabled=false;}}
+}
+
+// ═══════════ SUMMARY ═══════════
+function showSummary(von,bis,pauseMin,stunden,sollH,pmH,diffSec){
+  el('sumName').textContent=curUser.name;
+  el('sumCard').innerHTML=`
+    <div class="sum-row"><span class="sum-label">Eingestempelt</span><span class="sum-val">${von} Uhr</span></div>
+    <div class="sum-row"><span class="sum-label">Ausgestempelt</span><span class="sum-val">${bis} Uhr</span></div>
+    <div class="sum-row"><span class="sum-label">Pause</span><span class="sum-val">${pauseMin} Min.</span></div>
+    <div class="sum-row"><span class="sum-label">Soll heute</span><span class="sum-val">${sollH}h</span></div>
+    <div class="sum-row"><span class="sum-label">Brutto</span><span class="sum-val">${fs(diffSec+pauseMin*60)}</span></div>
+    <div class="sum-row">
+      <span class="sum-label">Netto Arbeitszeit</span>
+      <span class="sum-val">${stunden.toFixed(2)}h</span>
+    </div>
+    <div class="sum-row">
+      <span class="sum-label">Plus / Minus</span>
+      <span class="${pmH>=0?'pm-pos':'pm-neg'}">${pmH>=0?'+':''}${pmH.toFixed(2)}h</span>
+    </div>`;
+  show('screenSummary');
+
+  // Auto-reset countdown
+  clearInterval(autoInt);
+  autoSec=8;
+  const ar=el('autoReset');
+  autoInt=setInterval(()=>{
+    autoSec--;
+    if(ar)ar.textContent=`Automatischer Reset in ${autoSec}s`;
+    if(autoSec<=0){clearInterval(autoInt);backToPin();}
+  },1000);
+}
+
+// ═══════════ KEYBOARD ═══════════
+document.addEventListener('keydown',e=>{
+  if(e.key>='0'&&e.key<='9'&&!el('screenPin').classList.contains('hidden'))numPress(e.key);
+  if(e.key==='Backspace'&&!el('screenPin').classList.contains('hidden'))numDel();
+  if(e.key==='Escape')backToPin();
+});
+
+// Prevent double-tap zoom on iOS
+document.addEventListener('touchend',e=>{e.preventDefault();},{ passive:false });
+</script>
+</body>
+</html>
